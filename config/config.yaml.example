@@ -1,0 +1,53 @@
+# 浏览器自动化 Agent 配置文件示例
+
+# Gemini API 配置
+gemini:
+  api_key: ${GEMINI_API_KEY}  # 从环境变量读取
+  model: "gemini-1.5-pro"  # 或 "gemini-1.5-flash"
+  temperature: 0.7
+  max_tokens: 4096
+
+# Playwright 配置
+playwright:
+  headless: true
+  browser: "chromium"  # chromium, firefox, webkit
+  timeout: 30000  # 默认超时时间（毫秒）
+  viewport:
+    width: 1920
+    height: 1080
+  user_agent: ""  # 留空使用默认
+  max_concurrent_sessions: 10  # 最大并发会话数
+
+# LangGraph 配置
+langgraph:
+  checkpoint_dir: "./state/checkpoints"
+  use_sqlite: true  # 使用 SQLite 持久化，false 则使用内存
+
+# 行为模拟配置
+behavior:
+  # 人类化延迟配置（秒）
+  min_delay: 0.5
+  max_delay: 2.0
+  # 鼠标移动模拟
+  mouse_trajectory: true
+  # 随机滚动
+  random_scroll: true
+
+# 视觉处理配置
+vision:
+  screenshot_format: "png"
+  screenshot_quality: 90
+  max_screenshot_size: 4096  # 最大截图尺寸（像素）
+
+# API 配置
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  max_task_timeout: 3600  # 任务最大超时时间（秒）
+
+# 日志配置
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "logs/browser-agent.log"
