@@ -1,21 +1,14 @@
-"""Gemini 3 客户端封装 - 使用新的 google.genai API"""
+"""Gemini 3 客户端封装 - 使用 OpenAI 兼容 API"""
 
 import base64
 from typing import Optional, Dict, Any, List
-import warnings
+from io import BytesIO
 
-# 优先使用新的 google.genai API
 try:
-    import google.genai as genai
-    USE_NEW_API = True
-    logger_msg = "使用新的 google.genai API"
+    from openai import AsyncOpenAI
+    OPENAI_AVAILABLE = True
 except ImportError:
-    # 如果新 API 不可用，回退到旧的 API 并抑制警告
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=FutureWarning)
-        import google.generativeai as genai
-    USE_NEW_API = False
-    logger_msg = "使用旧的 google.generativeai API（已弃用）"
+    OPENAI_AVAILABLE = False
 
 from ..utils.logger import setup_logger
 from ..utils.config import get_config
@@ -24,60 +17,108 @@ logger = setup_logger(__name__)
 
 
 class GeminiClient:
-    """Gemini 3 客户端"""
+    """Gemini 3 客户端 - 使用 OpenAI 兼容 API"""
+    
+    @staticmethod
+    def _normalize_prompt(prompt: str) -> str:
+        """
+        规范化 prompt 字符串，将特殊 Unicode 字符替换为 ASCII 等价字符
+        
+        Args:
+            prompt: 原始 prompt 字符串
+        
+        Returns:
+            规范化后的 prompt 字符串
+        """
+        if not isinstance(prompt, str):
+            prompt = str(prompt)
+        
+        # 替换常见的中文引号和标点符号为标准 ASCII 字符
+        replacements = {
+            '\u201c': '"',  # 左双引号 "
+            '\u201d': '"',  # 右双引号 "
+            '\u2018': "'",  # 左单引号 '
+            '\u2019': "'",  # 右单引号 '
+            '\u201a': "'",  # 单引号低位
+            '\u201b': "'",  # 单引号高位
+            '\u201e': '"',  # 双引号低位
+            '\u201f': '"',  # 双引号高位
+            '\u2013': '-',  # 短横线
+            '\u2014': '--', # 长横线
+            '\u2015': '--', # 水平条
+            '\u2026': '...', # 省略号
+            '\u00a0': ' ',  # 不间断空格
+            '\u200b': '',   # 零宽空格（移除）
+            '\u200c': '',   # 零宽非连字符（移除）
+            '\u200d': '',   # 零宽连字符（移除）
+            '\ufeff': '',   # 零宽无断空格（移除）
+        }
+        
+        normalized = prompt
+        # 先进行字符替换
+        for old_char, new_char in replacements.items():
+            normalized = normalized.replace(old_char, new_char)
+        
+        # 尝试编码为 ASCII 进行验证
+        try:
+            # 如果能够编码为 ASCII，直接返回
+            normalized.encode('ascii', errors='strict')
+            return normalized
+        except UnicodeEncodeError:
+            # 有非 ASCII 字符，需要进一步处理
+            # 但保留中文字符，只清理特殊标点符号
+            import re
+            # 移除通用标点符号范围和补充标点符号
+            normalized = re.sub(r'[\u2000-\u206F]', '', normalized)
+            normalized = re.sub(r'[\u2E00-\u2E7F]', '', normalized)
+            
+            # 最终检查：确保可以编码为 UTF-8
+            try:
+                normalized.encode('utf-8')
+            except UnicodeEncodeError:
+                normalized = normalized.encode('utf-8', errors='replace').decode('utf-8', errors='replace')
+            
+            return normalized
     
     def __init__(self):
         """初始化 Gemini 客户端"""
+        if not OPENAI_AVAILABLE:
+            raise ImportError(
+                "openai 库未安装。请运行: pip install openai 或 uv add openai"
+            )
+        
         self.config = get_config().get_gemini_config()
         api_key = self.config.get("api_key")
         
         if not api_key:
             raise ValueError("GEMINI_API_KEY 环境变量未设置")
         
-        model_name = self.config.get("model", "gemini-1.5-pro")
+        model_name = self.config.get("model", "gemini-3-pro-preview")
+        self.model_name = model_name
         self.temperature = self.config.get("temperature", 0.7)
         self.max_tokens = self.config.get("max_tokens", 4096)
         
-        # 使用实例变量跟踪使用的 API 版本
-        self.use_new_api = USE_NEW_API
+        # Gemini 3 的 thinking_level（推理深度）
+        # 注意：即使使用 OpenAI 兼容 API，Gemini 3 仍然需要通过 extra_body 传递 thinking_level
+        # 可选值：low, medium, high
+        self.thinking_level = self.config.get("thinking_level", "high")
         
-        # 根据 API 版本使用不同的初始化方式
-        if USE_NEW_API:
-            # 新的 google.genai API
-            try:
-                # 新 API 可能使用 Client 类或其他方式
-                # 尝试多种常见的初始化方式
-                if hasattr(genai, 'Client'):
-                    self.client = genai.Client(api_key=api_key)
-                    self.model_name = model_name
-                    logger.info(f"Gemini 客户端初始化成功（新 API - Client）: {model_name}")
-                elif hasattr(genai, 'configure'):
-                    # 如果新 API 也有 configure 方法
-                    genai.configure(api_key=api_key)
-                    if hasattr(genai, 'GenerativeModel'):
-                        self.model = genai.GenerativeModel(model_name)
-                        logger.info(f"Gemini 客户端初始化成功（新 API - GenerativeModel）: {model_name}")
-                    else:
-                        raise AttributeError("新 API 中没有 GenerativeModel")
-                else:
-                    raise AttributeError("无法找到新 API 的初始化方法")
-            except Exception as e:
-                # 如果新 API 初始化失败，回退到旧 API
-                logger.warning(f"新 API 初始化失败: {e}，回退到旧 API")
-                self.use_new_api = False
-                try:
-                    import google.generativeai as genai_old
-                    genai_old.configure(api_key=api_key)
-                    self.model = genai_old.GenerativeModel(model_name)
-                    logger.info(f"Gemini 客户端初始化成功（旧 API 回退）: {model_name}")
-                except Exception as e2:
-                    logger.error(f"旧 API 回退也失败: {e2}")
-                    raise
-        else:
-            # 旧的 google.generativeai API
-            genai.configure(api_key=api_key)
-            self.model = genai.GenerativeModel(model_name)
-            logger.info(f"Gemini 客户端初始化成功（旧 API）: {model_name}")
+        # 获取 base_url（如果配置了 OpenAI 兼容的端点）
+        # Google Gemini 3 的 OpenAI 兼容端点
+        base_url = self.config.get("base_url")
+        
+        if not base_url:
+            # Gemini 3 的 OpenAI 兼容端点（注意末尾有斜杠）
+            base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+        
+        # 初始化 OpenAI 客户端
+        self.client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+        )
+        
+        logger.info(f"Gemini 3 客户端初始化成功（OpenAI 兼容 API）: {model_name}")
+        logger.debug(f"Base URL: {base_url}, Thinking Level: {self.thinking_level}")
     
     async def generate(
         self,
@@ -97,21 +138,25 @@ class GeminiClient:
             生成的文本
         """
         try:
+            # 规范化 prompt
+            prompt = self._normalize_prompt(prompt)
+            
             temperature = temperature or self.temperature
             max_tokens = max_tokens or self.max_tokens
             
-            if self.use_new_api:
-                # 新 API 调用方式
-                response = await self._generate_new_api(prompt, temperature, max_tokens)
-                return response
-            else:
-                # 旧 API 调用方式
-                generation_config = {
-                    "temperature": temperature,
-                    "max_output_tokens": max_tokens,
-                }
-                response = await self._async_generate(prompt, generation_config)
-                return response.text
+            # Gemini 3 的 thinking_level 通过 extra_body 传递（即使使用 OpenAI 兼容 API）
+            # reasoning_effort 是 OpenAI 标准参数，但 Gemini 3 使用 thinking_level
+            response = await self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=temperature,
+                max_tokens=max_tokens,
+                extra_body={"reasoning_effort": self.thinking_level},
+            )
+            
+            return response.choices[0].message.content or ""
         except Exception as e:
             logger.error(f"文本生成失败: {e}")
             raise
@@ -134,32 +179,43 @@ class GeminiClient:
             生成的文本
         """
         try:
+            # 规范化 prompt
+            prompt = self._normalize_prompt(prompt)
+            
+            temperature = temperature or self.temperature
+            
             # 解码图片
             image_bytes = base64.b64decode(image_base64)
             
-            # 准备内容
-            import PIL.Image
-            from io import BytesIO
-            
-            image = PIL.Image.open(BytesIO(image_bytes))
-            temperature = temperature or self.temperature
-            
-            if self.use_new_api:
-                # 新 API 调用方式
-                response = await self._generate_with_vision_new_api(prompt, image, temperature)
-                return response
-            else:
-                # 旧 API 调用方式
-                generation_config = {
-                    "temperature": temperature,
-                    "max_output_tokens": self.max_tokens,
+            # 准备消息内容（OpenAI 格式支持 base64 图片）
+            messages = [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": prompt
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/png;base64,{image_base64}"
+                            }
+                        }
+                    ]
                 }
-                response = await self._async_generate_content_with_image(
-                    prompt,
-                    image,
-                    generation_config
-                )
-                return response.text
+            ]
+            
+            # Gemini 3 的 thinking_level 通过 extra_body 传递（即使使用 OpenAI 兼容 API）
+            response = await self.client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=self.max_tokens,
+                extra_body={"reasoning_effort": self.thinking_level},
+            )
+            
+            return response.choices[0].message.content or ""
         except Exception as e:
             logger.error(f"视觉生成失败: {e}")
             raise
@@ -182,225 +238,39 @@ class GeminiClient:
             生成的文本
         """
         try:
-            import PIL.Image
-            from io import BytesIO
-            
-            images = []
-            for img_base64 in images_base64:
-                image_bytes = base64.b64decode(img_base64)
-                image = PIL.Image.open(BytesIO(image_bytes))
-                images.append(image)
+            # 规范化 prompt
+            prompt = self._normalize_prompt(prompt)
             
             temperature = temperature or self.temperature
             
-            if self.use_new_api:
-                # 新 API 调用方式
-                response = await self._generate_with_multiple_images_new_api(prompt, images, temperature)
-                return response
-            else:
-                # 旧 API 调用方式
-                generation_config = {
-                    "temperature": temperature,
-                    "max_output_tokens": self.max_tokens,
+            # 构建消息内容
+            content = [{"type": "text", "text": prompt}]
+            
+            for img_base64 in images_base64:
+                content.append({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/png;base64,{img_base64}"
+                    }
+                })
+            
+            messages = [
+                {
+                    "role": "user",
+                    "content": content
                 }
-                content = [prompt] + images
-                response = await self._async_generate_content(content, generation_config)
-                return response.text
+            ]
+            
+            # Gemini 3 的 thinking_level 通过 extra_body 传递（即使使用 OpenAI 兼容 API）
+            response = await self.client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=self.max_tokens,
+                extra_body={"reasoning_effort": self.thinking_level},
+            )
+            
+            return response.choices[0].message.content or ""
         except Exception as e:
             logger.error(f"多图生成失败: {e}")
             raise
-    
-    async def _generate_new_api(
-        self,
-        prompt: str,
-        temperature: float,
-        max_tokens: int,
-    ) -> str:
-        """使用新 API 生成文本"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        
-        def _sync_generate():
-            try:
-                # 尝试多种可能的调用方式
-                # 方式1: 如果 client 有 generate_content 方法
-                if hasattr(self.client, 'generate_content'):
-                    response = self.client.generate_content(
-                        model=self.model_name,
-                        contents=prompt,
-                        temperature=temperature,
-                        max_output_tokens=max_tokens,
-                    )
-                    return self._extract_text_from_response(response)
-                
-                # 方式2: 如果 client.models 存在
-                if hasattr(self.client, 'models'):
-                    response = self.client.models.generate_content(
-                        model=self.model_name,
-                        contents=prompt,
-                        config={
-                            "temperature": temperature,
-                            "max_output_tokens": max_tokens,
-                        }
-                    )
-                    return self._extract_text_from_response(response)
-                
-                # 方式3: 直接调用 client
-                response = self.client(
-                    prompt,
-                    model=self.model_name,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                return self._extract_text_from_response(response)
-                
-            except Exception as e:
-                logger.error(f"新 API 调用失败: {e}")
-                raise
-        
-        return await loop.run_in_executor(None, _sync_generate)
-    
-    def _extract_text_from_response(self, response) -> str:
-        """从响应中提取文本"""
-        if hasattr(response, 'text'):
-            return response.text
-        elif hasattr(response, 'content'):
-            if isinstance(response.content, str):
-                return response.content
-            elif hasattr(response.content, 'text'):
-                return response.content.text
-        elif isinstance(response, str):
-            return response
-        else:
-            return str(response)
-    
-    async def _generate_with_vision_new_api(
-        self,
-        prompt: str,
-        image: Any,
-        temperature: float,
-    ) -> str:
-        """使用新 API 生成文本（带图片）"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        
-        def _sync_generate():
-            try:
-                content = [prompt, image]
-                # 尝试多种调用方式
-                if hasattr(self.client, 'generate_content'):
-                    response = self.client.generate_content(
-                        model=self.model_name,
-                        contents=content,
-                        temperature=temperature,
-                        max_output_tokens=self.max_tokens,
-                    )
-                    return self._extract_text_from_response(response)
-                elif hasattr(self.client, 'models'):
-                    response = self.client.models.generate_content(
-                        model=self.model_name,
-                        contents=content,
-                        config={
-                            "temperature": temperature,
-                            "max_output_tokens": self.max_tokens,
-                        }
-                    )
-                    return self._extract_text_from_response(response)
-                else:
-                    response = self.client(content, model=self.model_name, temperature=temperature)
-                    return self._extract_text_from_response(response)
-            except Exception as e:
-                logger.error(f"新 API 视觉调用失败: {e}")
-                raise
-        
-        return await loop.run_in_executor(None, _sync_generate)
-    
-    async def _generate_with_multiple_images_new_api(
-        self,
-        prompt: str,
-        images: List[Any],
-        temperature: float,
-    ) -> str:
-        """使用新 API 生成文本（多图）"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        
-        def _sync_generate():
-            try:
-                content = [prompt] + images
-                # 尝试多种调用方式
-                if hasattr(self.client, 'generate_content'):
-                    response = self.client.generate_content(
-                        model=self.model_name,
-                        contents=content,
-                        temperature=temperature,
-                        max_output_tokens=self.max_tokens,
-                    )
-                    return self._extract_text_from_response(response)
-                elif hasattr(self.client, 'models'):
-                    response = self.client.models.generate_content(
-                        model=self.model_name,
-                        contents=content,
-                        config={
-                            "temperature": temperature,
-                            "max_output_tokens": self.max_tokens,
-                        }
-                    )
-                    return self._extract_text_from_response(response)
-                else:
-                    response = self.client(content, model=self.model_name, temperature=temperature)
-                    return self._extract_text_from_response(response)
-            except Exception as e:
-                logger.error(f"新 API 多图调用失败: {e}")
-                raise
-        
-        return await loop.run_in_executor(None, _sync_generate)
-    
-    async def _async_generate(
-        self,
-        prompt: str,
-        generation_config: Dict[str, Any],
-    ):
-        """异步生成文本（同步API的异步包装）- 旧 API"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None,
-            lambda: self.model.generate_content(
-                prompt,
-                generation_config=generation_config,
-            )
-        )
-    
-    async def _async_generate_content(
-        self,
-        content: List,
-        generation_config: Dict[str, Any],
-    ):
-        """异步生成内容（同步API的异步包装）- 旧 API"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None,
-            lambda: self.model.generate_content(
-                content,
-                generation_config=generation_config,
-            )
-        )
-    
-    async def _async_generate_content_with_image(
-        self,
-        prompt: str,
-        image: Any,
-        generation_config: Dict[str, Any],
-    ):
-        """异步生成内容（带图片）- 旧 API"""
-        import asyncio
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None,
-            lambda: self.model.generate_content(
-                [prompt, image],
-                generation_config=generation_config,
-            )
-        )

@@ -80,15 +80,32 @@ cp config/config.yaml.example config/config.yaml
 
 ### 6. 运行应用
 
-**开发模式：**
+**开发模式（推荐使用命令行）：**
+
+方式 1：使用 uv（推荐）
 ```bash
 uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+方式 2：使用 Make
+```bash
+make run
+```
+
+方式 3：在激活的虚拟环境中运行
+```bash
+source .venv/bin/activate  # Linux/macOS
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 **或运行示例脚本：**
 ```bash
 uv run python example.py
 ```
+
+**⚠️ 重要提示：**
+- ✅ **正确**：`uv run uvicorn main:app` 或 `make run`（自动使用虚拟环境）
+- ❌ **错误**：直接运行 `python main.py`（可能找不到依赖）
 
 ### 7. 运行测试
 

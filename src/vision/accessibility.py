@@ -12,7 +12,7 @@ class AccessibilityTreeParser:
     
     async def get_snapshot(self, page: Page) -> Dict[str, Any]:
         """
-        获取页面可访问性快照
+        从 DOM 获取页面可访问性树快照
         
         Args:
             page: 页面对象
@@ -21,10 +21,76 @@ class AccessibilityTreeParser:
             可访问性树快照
         """
         try:
-            snapshot = await page.accessibility.snapshot()
+            # 确保页面已加载
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=5000)
+            except Exception:
+                logger.debug("等待 DOM 加载超时，继续执行")
+            
+            # 使用 JavaScript 从 DOM 提取可交互元素信息
+            snapshot = await page.evaluate("""
+                () => {
+                    const elements = [];
+                    
+                    // 查找所有可交互元素
+                    const selectors = [
+                        'button', 'a', 'input', 'textarea', 'select',
+                        '[role="button"]', '[role="link"]', '[role="textbox"]',
+                        '[role="checkbox"]', '[role="radio"]', '[role="combobox"]',
+                        '[onclick]', '[href]', '[type="submit"]', '[type="button"]'
+                    ];
+                    
+                    selectors.forEach(selector => {
+                        try {
+                            document.querySelectorAll(selector).forEach(el => {
+                                const rect = el.getBoundingClientRect();
+                                // 只包含可见元素
+                                if (rect.width > 0 && rect.height > 0) {
+                                    const info = {
+                                        tag: el.tagName.toLowerCase(),
+                                        role: el.getAttribute('role') || el.tagName.toLowerCase(),
+                                        name: el.textContent?.trim().substring(0, 100) || 
+                                              el.getAttribute('aria-label') || 
+                                              el.getAttribute('title') || 
+                                              el.getAttribute('placeholder') || 
+                                              el.getAttribute('name') || 
+                                              el.getAttribute('id') || 
+                                              '',
+                                        value: el.value || el.getAttribute('value') || null,
+                                        selector: selector,
+                                        visible: true,
+                                        bounds: {
+                                            x: rect.x,
+                                            y: rect.y,
+                                            width: rect.width,
+                                            height: rect.height
+                                        }
+                                    };
+                                    elements.push(info);
+                                }
+                            });
+                        } catch (e) {
+                            // 忽略选择器错误
+                        }
+                    });
+                    
+                    return {
+                        role: 'document',
+                        name: document.title || '',
+                        children: elements.slice(0, 50) // 限制数量
+                    };
+                }
+            """)
+            
+            if snapshot and snapshot != {}:
+                children_count = len(snapshot.get("children", []))
+                logger.debug(f"从 DOM 提取到 {children_count} 个可交互元素")
+            else:
+                logger.warning("从 DOM 获取的可访问性树为空")
+            
             return snapshot or {}
         except Exception as e:
-            logger.error(f"获取可访问性快照失败: {e}")
+            logger.error(f"从 DOM 获取可访问性树失败: {e}")
             return {}
     
     def extract_interactive_elements(
@@ -55,15 +121,32 @@ class AccessibilityTreeParser:
             "combobox", "menuitem", "tab", "slider", "switch"
         }
         
-        if role in interactive_roles or snapshot.get("value") is not None:
+        # 兼容从 DOM 获取的结构（可能有 tag 字段）
+        if not role and snapshot.get("tag"):
+            role = snapshot.get("tag", "")
+        
+        # 检查是否可交互
+        is_interactive = (
+            role in interactive_roles or
+            snapshot.get("value") is not None or
+            snapshot.get("onclick") is not None or
+            snapshot.get("href") is not None or
+            (role in ["a", "button", "input", "textarea", "select"])
+        )
+        
+        if is_interactive:
             element_info = {
                 "role": role,
-                "name": snapshot.get("name", ""),
+                "name": snapshot.get("name", "") or snapshot.get("textContent", "") or "",
                 "value": snapshot.get("value"),
                 "description": snapshot.get("description", ""),
                 "keyshortcuts": snapshot.get("keyshortcuts"),
+                "selector": snapshot.get("selector"),  # 从 DOM 获取的选择器
+                "bounds": snapshot.get("bounds"),  # 从 DOM 获取的位置信息
             }
-            elements.append(element_info)
+            # 只添加有名称或选择器的元素
+            if element_info["name"] or element_info.get("selector"):
+                elements.append(element_info)
         
         # 递归处理子元素
         children = snapshot.get("children", [])

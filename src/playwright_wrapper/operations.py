@@ -208,12 +208,15 @@ class PlaywrightOperations:
     
     async def get_accessibility_tree(self) -> Dict[str, Any]:
         """
-        获取可访问性树
+        获取可访问性树（从 DOM 提取）
         
         Returns:
             可访问性树快照
         """
-        snapshot = await self.page.accessibility.snapshot()
+        # 使用 DOM 方案获取可访问性树
+        from ..vision.accessibility import AccessibilityTreeParser
+        parser = AccessibilityTreeParser()
+        snapshot = await parser.get_snapshot(self.page)
         return snapshot or {}
     
     async def wait_for_selector(

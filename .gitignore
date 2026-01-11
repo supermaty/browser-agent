@@ -31,11 +31,14 @@ ENV/
 .uv/
 
 # IDE
-.vscode/
+# .vscode/  # 保留 .vscode 目录以便团队共享调试配置
 .idea/
 *.swp
 *.swo
 *~
+
+# 但排除敏感信息
+.vscode/settings.local.json
 
 # 配置文件（包含敏感信息）
 config/config.yaml
@@ -46,6 +49,9 @@ state/
 logs/
 *.db
 *.log
+
+# 调试截图
+screenshots/
 
 # Playwright
 .playwright/

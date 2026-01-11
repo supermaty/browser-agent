@@ -2,7 +2,10 @@
 
 import base64
 from io import BytesIO
-from typing import Optional
+from pathlib import Path
+from datetime import datetime
+from typing import Optional, Dict, Any
+from urllib.parse import urlparse
 from PIL import Image
 from playwright.async_api import Page
 from ..utils.logger import setup_logger
@@ -14,12 +17,18 @@ logger = setup_logger(__name__)
 class ScreenshotService:
     """截图服务"""
     
-    def __init__(self):
-        """初始化截图服务"""
+    def __init__(self, save_dir: Optional[str] = None):
+        """
+        初始化截图服务
+        
+        Args:
+            save_dir: 截图保存目录，默认为 "screenshots"
+        """
         self.config = get_config().get_vision_config()
         self.format = self.config.get("screenshot_format", "png")
         self.quality = self.config.get("screenshot_quality", 90)
         self.max_size = self.config.get("max_screenshot_size", 4096)
+        self.save_dir = Path(save_dir or "screenshots")
     
     async def capture(
         self,
@@ -152,3 +161,46 @@ class ScreenshotService:
             图片字节数据
         """
         return base64.b64decode(base64_string)
+    
+    def save_screenshot(
+        self,
+        screenshot_bytes: bytes,
+        task_id: str,
+        iteration: int = 0,
+        current_url: Optional[str] = None,
+    ) -> Optional[Path]:
+        """
+        保存截图到本地目录（用于调试）
+        
+        Args:
+            screenshot_bytes: 截图字节数据
+            task_id: 任务 ID
+            iteration: 迭代次数
+            current_url: 当前页面 URL（可选，用于生成基于域名的文件名）
+        
+        Returns:
+            保存的截图文件路径，如果保存失败则返回 None
+        """
+        try:
+            # 确保保存目录存在
+            self.save_dir.mkdir(exist_ok=True)
+            
+            # 按任务ID创建子文件夹
+            task_dir = self.save_dir / task_id
+            task_dir.mkdir(exist_ok=True)
+            
+            # 生成时间戳
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]  # 毫秒级时间戳
+            
+            # 生成文件名：时间戳 + 迭代次数
+            filename = f"{timestamp}_iter{iteration}.png"
+            screenshot_path = task_dir / filename
+            
+            # 保存截图
+            screenshot_path.write_bytes(screenshot_bytes)
+            logger.info(f"截图已保存到: {screenshot_path.absolute()}")
+            
+            return screenshot_path
+        except Exception as e:
+            logger.warning(f"保存截图到本地失败: {e}，继续执行")
+            return None

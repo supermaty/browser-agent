@@ -10,6 +10,7 @@ class AgentState(TypedDict):
     # 任务相关
     task: str  # 原始任务描述
     task_id: str  # 任务 ID
+    target_url: Optional[str]  # 从任务中提取的目标 URL
     
     # 观察相关
     observation: str  # 当前观察结果（文本描述）

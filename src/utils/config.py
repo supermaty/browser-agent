@@ -68,8 +68,8 @@ class Config:
         with open(self.config_path, 'r', encoding='utf-8') as f:
             self._config = yaml.safe_load(f) or {}
         
-        # 处理环境变量替换
-        self._resolve_env_vars(self._config)
+        # 处理环境变量替换（将返回值赋回 _config）
+        self._config = self._resolve_env_vars(self._config)
     
     def _resolve_env_vars(self, obj: Any) -> Any:
         """递归解析环境变量"""
@@ -81,6 +81,20 @@ class Config:
             env_key = obj[2:-1]
             return os.getenv(env_key, obj)
         return obj
+    
+    @staticmethod
+    def _strip_quotes(value: str) -> str:
+        """清理字符串首尾的引号（包括中文引号和英文引号）"""
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        # 中文引号对（左双引号和右双引号）
+        if (value.startswith('"') and value.endswith('"')) or (value.startswith('"') and value.endswith('"')):
+            return value[1:-1]
+        # 英文引号对
+        elif (value.startswith("'") and value.endswith("'")):
+            return value[1:-1]
+        return value
     
     def get(self, key: str, default: Any = None) -> Any:
         """
@@ -108,11 +122,18 @@ class Config:
     
     def get_gemini_config(self) -> Dict[str, Any]:
         """获取 Gemini 配置"""
+        api_key = self.get("gemini.api_key")
+        # 清理 API key 中的引号（防御性编程，防止配置文件中使用了中文引号等）
+        if api_key:
+            api_key = self._strip_quotes(api_key)
+        
         return {
-            "api_key": self.get("gemini.api_key"),
-            "model": self.get("gemini.model", "gemini-1.5-pro"),
+            "api_key": api_key,
+            "model": self.get("gemini.model", "gemini-3-pro-preview"),  # gemini-3-pro-preview 或 gemini-3-flash
             "temperature": self.get("gemini.temperature", 0.7),
             "max_tokens": self.get("gemini.max_tokens", 4096),
+            "base_url": self.get("gemini.base_url"),  # OpenAI 兼容端点（可选）
+            "thinking_level": self.get("gemini.thinking_level", "high"),  # low, medium, high（Gemini 3 特有，通过 extra_body 传递）
         }
     
     def get_playwright_config(self) -> Dict[str, Any]:

@@ -1,5 +1,7 @@
 """提示词模板模块"""
 
+from typing import Optional
+
 
 class PromptTemplates:
     """提示词模板"""
@@ -16,6 +18,8 @@ class PromptTemplates:
     REACT_THINK = """基于你的观察，请思考下一步应该执行什么操作。
 
 当前任务：{task}
+目标 URL：{target_url}
+当前 URL：{current_url}
 观察结果：{observation}
 历史操作：{history}
 
@@ -26,7 +30,7 @@ class PromptTemplates:
     "action_params": {{
         "selector": "CSS 选择器或元素描述",
         "value": "如果是 fill 操作，填写的内容",
-        "url": "如果是 navigate 操作，目标 URL"
+        "url": "如果是 navigate 操作，目标 URL（如果已有目标 URL，优先使用目标 URL）"
     }},
     "reasoning": "为什么选择这个操作"
 }}"""
@@ -92,10 +96,18 @@ class PromptTemplates:
         )
     
     @staticmethod
-    def format_react_think(task: str, observation: str, history: str) -> str:
+    def format_react_think(
+        task: str, 
+        observation: str, 
+        history: str,
+        target_url: Optional[str] = None,
+        current_url: str = "",
+    ) -> str:
         """格式化思考提示词"""
         return PromptTemplates.REACT_THINK.format(
             task=task,
+            target_url=target_url or "未指定",
+            current_url=current_url or "未打开页面",
             observation=observation,
             history=history or "无",
         )
@@ -104,10 +116,12 @@ class PromptTemplates:
     def format_react_verify(task: str, action: str, action_params: dict, action_result: str, current_state: str) -> str:
         """格式化验证提示词"""
         import json
+        # 使用 ensure_ascii=True 确保 JSON 中的非 ASCII 字符被转义
+        # 这样可以避免编码问题
         return PromptTemplates.REACT_VERIFY.format(
             task=task,
             action=action,
-            action_params=json.dumps(action_params, ensure_ascii=False),
+            action_params=json.dumps(action_params, ensure_ascii=True),
             action_result=action_result,
             current_state=current_state,
         )
