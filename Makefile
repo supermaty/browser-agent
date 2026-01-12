@@ -18,7 +18,7 @@ test: ## 运行测试
 	uv run pytest tests/
 
 run: ## 启动开发服务器
-	uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+	uv run uvicorn main:app --reload --host 0.0.0.0 --port 8090
 
 clean: ## 清理缓存和临时文件
 	find . -type d -name __pycache__ -exec rm -r {} + 2>/dev/null || true

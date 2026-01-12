@@ -102,24 +102,24 @@ class VisualGrounding:
             定位结果
         """
         prompt = f"""
-请分析这张截图，找到描述为"{description}"的界面元素。
+        请分析这张截图，找到描述为"{description}"的界面元素。
 
-可用的可交互元素信息：
-{self._format_elements(interactive_elements)}
+        可用的可交互元素信息：
+        {self._format_elements(interactive_elements)}
 
-请返回：
-1. 元素的角色（role）：如 button, link, textbox 等
-2. 元素的大致位置（bbox）：格式为 [x, y, width, height]
-3. 元素的文本内容或标签（name）
-4. 置信度（confidence）：0-1之间的数值
+        请返回：
+        1. 元素的角色（role）：如 button, link, textbox 等
+        2. 元素的大致位置（bbox）：格式为 [x, y, width, height]
+        3. 元素的文本内容或标签（name）
+        4. 置信度（confidence）：0-1之间的数值
 
-请以 JSON 格式返回，例如：
-{{
-    "role": "button",
-    "bbox": [100, 200, 150, 40],
-    "name": "登录",
-    "confidence": 0.9
-}}
+        请以 JSON 格式返回，例如：
+        {{
+            "role": "button",
+            "bbox": [100, 200, 150, 40],
+            "name": "登录",
+            "confidence": 0.9
+        }}
 """
         
         try:

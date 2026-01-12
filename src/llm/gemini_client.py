@@ -19,67 +19,6 @@ logger = setup_logger(__name__)
 class GeminiClient:
     """Gemini 3 客户端 - 使用 OpenAI 兼容 API"""
     
-    @staticmethod
-    def _normalize_prompt(prompt: str) -> str:
-        """
-        规范化 prompt 字符串，将特殊 Unicode 字符替换为 ASCII 等价字符
-        
-        Args:
-            prompt: 原始 prompt 字符串
-        
-        Returns:
-            规范化后的 prompt 字符串
-        """
-        if not isinstance(prompt, str):
-            prompt = str(prompt)
-        
-        # 替换常见的中文引号和标点符号为标准 ASCII 字符
-        replacements = {
-            '\u201c': '"',  # 左双引号 "
-            '\u201d': '"',  # 右双引号 "
-            '\u2018': "'",  # 左单引号 '
-            '\u2019': "'",  # 右单引号 '
-            '\u201a': "'",  # 单引号低位
-            '\u201b': "'",  # 单引号高位
-            '\u201e': '"',  # 双引号低位
-            '\u201f': '"',  # 双引号高位
-            '\u2013': '-',  # 短横线
-            '\u2014': '--', # 长横线
-            '\u2015': '--', # 水平条
-            '\u2026': '...', # 省略号
-            '\u00a0': ' ',  # 不间断空格
-            '\u200b': '',   # 零宽空格（移除）
-            '\u200c': '',   # 零宽非连字符（移除）
-            '\u200d': '',   # 零宽连字符（移除）
-            '\ufeff': '',   # 零宽无断空格（移除）
-        }
-        
-        normalized = prompt
-        # 先进行字符替换
-        for old_char, new_char in replacements.items():
-            normalized = normalized.replace(old_char, new_char)
-        
-        # 尝试编码为 ASCII 进行验证
-        try:
-            # 如果能够编码为 ASCII，直接返回
-            normalized.encode('ascii', errors='strict')
-            return normalized
-        except UnicodeEncodeError:
-            # 有非 ASCII 字符，需要进一步处理
-            # 但保留中文字符，只清理特殊标点符号
-            import re
-            # 移除通用标点符号范围和补充标点符号
-            normalized = re.sub(r'[\u2000-\u206F]', '', normalized)
-            normalized = re.sub(r'[\u2E00-\u2E7F]', '', normalized)
-            
-            # 最终检查：确保可以编码为 UTF-8
-            try:
-                normalized.encode('utf-8')
-            except UnicodeEncodeError:
-                normalized = normalized.encode('utf-8', errors='replace').decode('utf-8', errors='replace')
-            
-            return normalized
-    
     def __init__(self):
         """初始化 Gemini 客户端"""
         if not OPENAI_AVAILABLE:
@@ -138,9 +77,6 @@ class GeminiClient:
             生成的文本
         """
         try:
-            # 规范化 prompt
-            prompt = self._normalize_prompt(prompt)
-            
             temperature = temperature or self.temperature
             max_tokens = max_tokens or self.max_tokens
             
@@ -179,9 +115,6 @@ class GeminiClient:
             生成的文本
         """
         try:
-            # 规范化 prompt
-            prompt = self._normalize_prompt(prompt)
-            
             temperature = temperature or self.temperature
             
             # 解码图片
@@ -238,9 +171,6 @@ class GeminiClient:
             生成的文本
         """
         try:
-            # 规范化 prompt
-            prompt = self._normalize_prompt(prompt)
-            
             temperature = temperature or self.temperature
             
             # 构建消息内容

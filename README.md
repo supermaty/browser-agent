@@ -95,7 +95,7 @@ export GEMINI_API_KEY=your_api_key_here
 
 **方式 1：使用 uv（推荐）**
 ```bash
-uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn main:app --reload --host 0.0.0.0 --port 8090
 ```
 
 **方式 2：使用 Make**
@@ -110,7 +110,7 @@ source .venv/bin/activate  # Linux/macOS
 # 或 .venv\Scripts\activate  # Windows
 
 # 运行
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uvicorn main:app --reload --host 0.0.0.0 --port 8090
 ```
 
 **注意：** 不要直接运行 `python main.py`，这会跳过虚拟环境中的依赖。应使用 `uv run` 或先激活虚拟环境。
@@ -118,14 +118,14 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ### 生产模式
 
 ```bash
-gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app --bind 0.0.0.0:8000
+gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app --bind 0.0.0.0:8090
 ```
 
 ## API 文档
 
 启动服务后，访问：
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+- Swagger UI: http://localhost:8090/docs
+- ReDoc: http://localhost:8090/redoc
 
 ## 调试
 
@@ -169,7 +169,7 @@ Agent 会自动从任务描述中提取或推断目标网址：
 import requests
 
 # 创建任务（Agent 会自动从"打开小书"推断出 https://www.xiaohongshu.com）
-response = requests.post("http://localhost:8000/api/v1/tasks", json={
+response = requests.post("http://localhost:8090/api/v1/tasks", json={
     "task": "打开小书，使用我的账号密码登陆，搜索'iphone'，找到前10条笔记中最有意思的一条笔记，添加评论'真有意思'",
     "credentials": {
         "username": "your_username",
@@ -180,7 +180,7 @@ response = requests.post("http://localhost:8000/api/v1/tasks", json={
 task_id = response.json()["task_id"]
 
 # 查询任务状态
-status = requests.get(f"http://localhost:8000/api/v1/tasks/{task_id}")
+status = requests.get(f"http://localhost:8090/api/v1/tasks/{task_id}")
 print(status.json())
 ```
 
@@ -188,7 +188,7 @@ print(status.json())
 
 ```python
 # 如果任务中直接包含 URL，Agent 会自动提取
-response = requests.post("http://localhost:8000/api/v1/tasks", json={
+response = requests.post("http://localhost:8090/api/v1/tasks", json={
     "task": "打开 https://www.baidu.com，搜索'Python 教程'"
 })
 ```
@@ -199,7 +199,7 @@ Agent 会根据任务意图推断目标网站：
 
 ```python
 # Agent 会从"打开百度"推断出 https://www.baidu.com
-response = requests.post("http://localhost:8000/api/v1/tasks", json={
+response = requests.post("http://localhost:8090/api/v1/tasks", json={
     "task": "打开百度，搜索'LangGraph'"
 })
 ```

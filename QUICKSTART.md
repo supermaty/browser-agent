@@ -84,7 +84,7 @@ cp config/config.yaml.example config/config.yaml
 
 方式 1：使用 uv（推荐）
 ```bash
-uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn main:app --reload --host 0.0.0.0 --port 8090
 ```
 
 方式 2：使用 Make
@@ -95,7 +95,7 @@ make run
 方式 3：在激活的虚拟环境中运行
 ```bash
 source .venv/bin/activate  # Linux/macOS
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uvicorn main:app --reload --host 0.0.0.0 --port 8090
 ```
 
 **或运行示例脚本：**

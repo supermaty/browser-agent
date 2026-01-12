@@ -7,7 +7,7 @@ services:
       dockerfile: docker/Dockerfile
     container_name: browser-agent
     ports:
-      - "8000:8000"
+      - "8090:8090"
     environment:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - PYTHONUNBUFFERED=1
@@ -17,7 +17,7 @@ services:
       - ../config:/app/config
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8090/health"]
       interval: 30s
       timeout: 10s
       retries: 3

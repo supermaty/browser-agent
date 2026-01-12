@@ -175,7 +175,7 @@ class Config:
         """获取 API 配置"""
         return {
             "host": self.get("api.host", "0.0.0.0"),
-            "port": self.get("api.port", 8000),
+            "port": self.get("api.port", 8090),
             "workers": self.get("api.workers", 4),
             "max_task_timeout": self.get("api.max_task_timeout", 3600),
         }

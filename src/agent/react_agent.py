@@ -1,5 +1,6 @@
 """ReAct Agent 主类 - LangGraph StateGraph 实现"""
 
+from tkinter import WORD
 from src.agent.state import AgentState
 import uuid
 from pathlib import Path
@@ -87,10 +88,10 @@ class ReactAgent:
         
         # 添加节点（按执行顺序）
         workflow.add_node("extract_url", self.react_nodes.extract_target_url)
-        workflow.add_node("observe", self.react_nodes.observe)
-        workflow.add_node("think", self.react_nodes.think)
         workflow.add_node("act", self.react_nodes.act)
+        workflow.add_node("observe", self.react_nodes.observe)
         workflow.add_node("verify", self.react_nodes.verify)
+        workflow.add_node("think", self.react_nodes.think)
         
         # 设置入口点（从 URL 提取开始）
         workflow.set_entry_point("extract_url")
@@ -98,10 +99,9 @@ class ReactAgent:
         # 添加边
         workflow.add_edge("extract_url", "act")  # 提取 URL 后执行动作
         workflow.add_edge("act", "observe")
-        workflow.add_edge("observe", "think")
-        # workflow.add_edge("think", "act")
-        # workflow.add_edge("act", "verify")
-        
+        workflow.add_edge("observe", "verify")
+        workflow.add_edge("verify", "think")
+
         # 添加条件边（路由）
         workflow.add_conditional_edges(
             "think",

@@ -56,7 +56,7 @@ Cursor 会自动推荐安装扩展，或手动安装：
 1. 在 `src/api/routes.py` 或其他文件中设置断点
 2. 选择 "Python: FastAPI (开发模式)"
 3. 按 `F5` 启动
-4. 在浏览器中访问 `http://localhost:8000/api/v1/tasks` 触发断点
+4. 在浏览器中访问 `http://localhost:8090/api/v1/tasks` 触发断点
 
 ### Python: 当前文件
 

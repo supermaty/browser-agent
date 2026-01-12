@@ -68,7 +68,7 @@ if __name__ == "__main__":
     
     print("=" * 60)
     print("建议使用命令行启动（确保使用虚拟环境中的依赖）：")
-    print("  uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000")
+    print("  uv run uvicorn main:app --reload --host 0.0.0.0 --port 8090")
     print("  或: make run")
     print("=" * 60)
     print()
@@ -76,6 +76,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "main:app",
         host=api_config.get("host", "0.0.0.0"),
-        port=api_config.get("port", 8000),
+        port=api_config.get("port", 8090),
         reload=True,
     )
